@@ -889,7 +889,7 @@ out = (HTML.replace("__DATA__", DATA_JS)
            .replace("__LEAGUE__", CFG["name"])
            .replace("__SRC_SITE__", CFG["site"])
            .replace("__SWITCH_CSS__", branding.SWITCH_CSS)
-           .replace("__GUIDE__", branding.GUIDE_LINK)
+           .replace("__GUIDE__", branding.FOOT_LINKS)
            .replace("__SWITCHER__", branding.switcher(CFG["name"])))
 path = f"{ROOT}/out/{CFG['out']}"
 with open(path, "w") as fh:

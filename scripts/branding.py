@@ -86,6 +86,8 @@ SITE_ROOT = "https://slnstatbook.com"
 TABS = [("SLN", "/"), ("NDL", "/ndl/"), ("Records", "/records/"), ("Teams", "/teams/")]
 # The Data Field Guide lives in page footers (deliberately not a header tab)
 GUIDE_LINK = '<a href="https://slnstatbook.com/guide/">📖 Data Field Guide</a>'
+REPO_LINK = '<a href="https://github.com/jburns-build/sln-stat-book">⚙️ GitHub</a>'
+FOOT_LINKS = GUIDE_LINK + " · " + REPO_LINK
 
 
 def switcher(active):

@@ -264,7 +264,7 @@ out = (HTML.replace("__DATA__", DATA_JS)
            .replace("__POSTHOG__", branding.posthog())
            .replace("__LOGO__", LOGO_INLINE)
            .replace("__SWITCH_CSS__", branding.SWITCH_CSS)
-           .replace("__GUIDE__", branding.GUIDE_LINK)
+           .replace("__GUIDE__", branding.FOOT_LINKS)
            .replace("__CURYEAR__", str(CURRENT_YEAR))
            .replace("__SWITCHER__", branding.switcher("Teams")))
 path = f"{ROOT}/out/teams.html"
