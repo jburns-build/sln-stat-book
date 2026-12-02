@@ -51,7 +51,7 @@ If it ever stops working
 ------------------------
 Run this in Terminal to check the data end:
 
-  python3 "/Users/jackburns/Desktop/NDL Master Stats/mcp/sln_mcp.py" --selftest
+  python3 "<path to this repo>/mcp/sln_mcp.py" --selftest
 
 It prints a line per tool and a pass count. If that passes but Claude still
 can't see it, the connection is the problem, not the data — the setting lives
