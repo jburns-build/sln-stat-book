@@ -44,7 +44,10 @@ jobs:
         id: mode
         run: |
           hour=$(date -u +%H)
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" -ge 08 ] && [ "$hour" -lt 12 ]; then
+          # Window widened from 08-11 — GitHub's cron delays grew to 4-5h in late
+          # 2026 and every 08:00 run landed after 12:00, so daily-full never ran
+          # and cache commits silently stopped (Nov 15 was the last one).
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" -ge 05 ] && [ "$hour" -lt 14 ]; then
             echo "careers=full" >> "$GITHUB_OUTPUT"      # once-a-day full refresh
           elif [ "${{ github.event.inputs.full_records }}" = "true" ]; then
             echo "careers=full" >> "$GITHUB_OUTPUT"      # manual override
@@ -76,7 +79,10 @@ jobs:
           if [ "${{ steps.mode.outputs.careers }}" = "full" ]; then
             echo "full career refresh (re-fetch active players; 12-min fetch budget)"
             # live-season box scores first (~15 new boxes/day; capped at 4 min)
-            BOXES_BUDGET_SECONDS=240 python3 scripts/scrape_boxes.py --only=current
+            # No --only=current: completed seasons skip instantly, so this also
+            # backfills any season the league froze since the last full run
+            # (40/41/42 sat unboxed for months because this only ever saw "current").
+            BOXES_BUDGET_SECONDS=240 python3 scripts/scrape_boxes.py
             python3 scripts/scrape_careers.py
             # NDL history lives ONLY on the live player pages — no archive exists,
             # so this cache IS the record. The designation ledger names the

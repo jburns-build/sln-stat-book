@@ -156,7 +156,18 @@ def main():
             links = re.findall(rf"href=\"({d}-\d+\.html)\"", h)
             if not links:
                 if code == "current":
-                    break                              # unplayed day — revisit next run
+                    # Either the unplayed frontier, or an exhibition-only day
+                    # (All-Star break) whose page never gains game links. Peek
+                    # at the next scheduled day: if it has boxes, this day is
+                    # final — advance past it instead of stalling forever here
+                    # (the day-59 freeze of 2041 was exactly this).
+                    nxt = next((n for n in days if n > d), None)
+                    nh = fetch(f"{base(code)}/boxes/day{nxt}.htm") if nxt else None
+                    time.sleep(SLEEP)
+                    if nh and re.findall(rf"href=\"({nxt}-\d+\.html)\"", nh):
+                        s["days_done"] = d
+                        continue
+                    break                              # truly unplayed — revisit next run
                 s["days_done"] = d                     # historical 0-game day is final
                 continue
             day_agg = {}
