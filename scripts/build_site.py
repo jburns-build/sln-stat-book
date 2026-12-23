@@ -198,6 +198,37 @@ __SWITCH_CSS__
   tr.xltot td{border-top:2px solid var(--line);font-weight:700;background:var(--zebra)}
   .cmp{margin-left:6px;cursor:pointer;opacity:.5;font-size:12px;border:none;background:none;padding:0}
   .cmp:hover{opacity:1}
+  /* player-vs-player compare */
+  .cmpadd{margin-left:4px;cursor:pointer;opacity:.45;font-size:12px;border:none;background:none;padding:0}
+  .cmpadd:hover{opacity:1}
+  .cmpadd.in{opacity:1}
+  .cmptray{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:50;
+    background:var(--headbg);color:var(--headink);border-radius:12px;padding:9px 13px;
+    display:flex;gap:9px;align-items:center;flex-wrap:wrap;max-width:94vw;
+    box-shadow:0 6px 24px rgba(20,24,33,.35)}
+  .cmptray .tlbl{font-size:12px;font-weight:700;letter-spacing:.4px;color:#9aa4b2}
+  .cmptray .chip{background:#232b3a;border:1px solid #39435a;border-radius:8px;padding:4px 9px;
+    font-size:13px;display:flex;gap:7px;align-items:center;white-space:nowrap}
+  .cmptray .chip b{color:#ffcf3f;font-weight:600}
+  .cmptray .chip .yr2{color:#8b95a3;font-size:12px}
+  .cmptray .chip button{border:none;background:none;color:#8b95a3;cursor:pointer;font-size:13px;padding:0;line-height:1}
+  .cmptray .chip button:hover{color:#fff}
+  .cmptray .note{font-size:12px;color:#ffcf3f}
+  .cmptray button.go{font:inherit;font-weight:700;padding:6px 13px;border:none;border-radius:8px;
+    background:var(--accent);color:#fff;cursor:pointer}
+  .cmptray button.go:disabled{opacity:.4;cursor:not-allowed}
+  .cmptray button.clr{font:inherit;font-size:12px;border:none;background:none;color:#8b95a3;cursor:pointer}
+  .cmptray button.clr:hover{color:#fff}
+  #compareview{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:18px 20px;box-shadow:0 1px 2px rgba(20,24,33,.04)}
+  .cv-grid td.statlbl,.cv-grid th.statlbl{text-align:left;color:var(--muted);font-weight:600;font-size:13px}
+  .cv-grid td.best{background:var(--hl3);font-weight:700}
+  .cv-grid th .cv-sub{display:block;font-weight:400;color:#9aa4b2;font-size:11px;margin-top:2px}
+  .cv-grid tr.sect td{background:var(--chip);color:var(--pos);font-size:11px;font-weight:800;
+    letter-spacing:.6px;text-transform:uppercase;text-align:left;padding:5px 10px}
+  .cv-grid thead th a{color:var(--headink)}
+  .cv-grid thead th{cursor:default}
+  .cv-grid thead th:hover{background:var(--headbg)}
   td.hl1{background:var(--hl1);font-weight:800}
   td.hl3{background:var(--hl3);font-weight:700}
   td.hl5{background:var(--hl5)}
@@ -284,7 +315,7 @@ __SWITCH_CSS__
       <span><span class="sw" style="background:var(--hl3)"></span>Top 3</span>
       <span><span class="sw" style="background:var(--hl5)"></span>Top 5</span>
       <span><span class="sw" style="background:var(--hl10)"></span>Top 10</span>
-      <span style="color:#9aa4b2" id="legendNote">· TPG = fewest (20+ MPG); FG/FT/3P leaders need 10+ MPG · 🏅 awards · 🏆 champion · 📊 compare years</span>
+      <span style="color:#9aa4b2" id="legendNote">· TPG = fewest (20+ MPG); FG/FT/3P leaders need 10+ MPG · 🏅 awards · 🏆 champion · 📊 compare years · ⚖️ compare players (pick 2–3)</span>
     </div>
     <div class="tablewrap">
       <table id="tbl">
@@ -296,6 +327,10 @@ __SWITCH_CSS__
   </div>
 
   <div id="playerview" hidden></div>
+
+  <div id="compareview" hidden></div>
+
+  <div class="cmptray" id="cmptray" hidden></div>
 
   <div class="foot">__LEAGUE__ Stat Book — data mirrored from simleaguenirvana.com · click a player name for their SLN page, 📊 to compare years · __GUIDE__<br>
     <span style="opacity:.85">Data updated <b id="buildstamp">__BUILT__</b> · auto-refreshes every 4 hours ·
@@ -431,7 +466,7 @@ const hilite=()=> MODE==='adv' ? HILITE_ADV : HILITE;
 const GOOD_UP = {ppg:1,rpg:1,apg:1,spg:1,bpg:1,fgp:1,ftp:1,tpp:1,tpg:-1}; // for compare deltas
 
 let sortKey='ppg', sortDir=-1;
-let view={player:null, years:new Set(), mode:'each'};
+let view={player:null, years:new Set(), mode:'each', cmp:false};
 
 // --- season dropdown ---
 const seasonSel=el('season');
@@ -625,7 +660,8 @@ function renderTable(){
     cols().forEach(c=>{
       if(c.k==='rk'){ html+=`<td class="txt rk">${i+1}</td>`; return; }
       if(c.k==='name'){ html+=`<td class="txt name">${linkOr(playerUrl(p),esc(p.name))}`
-        +trophy(p)+xlBadge(p.name)+`<button class="cmp" title="Compare ${esc(p.name)} across years" data-nm="${esc(p.name)}">📊</button></td>`; return; }
+        +trophy(p)+xlBadge(p.name)+`<button class="cmp" title="Compare ${esc(p.name)} across years" data-nm="${esc(p.name)}">📊</button>`
+        +`<button class="cmpadd${inCmpSel(p)?' in':''}" title="${inCmpSel(p)?'Remove '+esc(p.name)+' from':'Add '+esc(p.name)+' to'} player compare" data-ck="${rowKey(p)}">⚖️</button></td>`; return; }
       if(c.k==='pos'){ html+=`<td class="txt"><span class="pos">${esc(p.pos||'')}</span></td>`; return; }
       if(c.k==='team'){ html+=`<td class="txt team">${linkOr(teamUrl(p),esc(p.team),recAttr(p))}${champBadge(p)}${p.fa&&p.team!=='Free Agent'?'<span class="pos" style="margin-left:5px;background:#fde8cf;color:#8a5a12" title="Currently a free agent">FA</span>':''}</td>`; return; }
       const rk = ranks[c.k] && (p.id in ranks[c.k]) ? ranks[c.k][p.id] : null;
@@ -660,6 +696,7 @@ function renderTable(){
     bn.querySelector('button').onclick=()=>openPlayer(names[0]);
   } else bn.hidden=true;
   body.querySelectorAll('button.cmp').forEach(b=> b.onclick=()=>openPlayer(b.dataset.nm));
+  body.querySelectorAll('button.cmpadd').forEach(b=> b.onclick=()=>toggleCmp(b.dataset.ck));
 }
 
 // ============================ PLAYER VIEW ============================
@@ -787,13 +824,125 @@ function renderPlayer(){
   el('pvback').onclick=closePlayer;
 }
 
+// ============================ PLAYER COMPARE ============================
+// Pick 2-3 player-season rows with the ⚖️ button on any row (switch the Year
+// dropdown between picks to compare across eras). Selections are row objects,
+// keyed season|id — stable because ids are only recycled across distant eras.
+let cmpSel=[], trayNote='';
+const rowKey=(p)=>p.season+'|'+p.id;
+const inCmpSel=(p)=>cmpSel.some(s=>rowKey(s)===rowKey(p));
+const nick=(t)=> t==='Free Agent' ? 'FA' : (t||'').split(' ').pop();
+function toggleCmp(key){
+  const i=cmpSel.findIndex(s=>rowKey(s)===key);
+  if(i>=0){ cmpSel.splice(i,1); trayNote=''; }
+  else if(cmpSel.length>=3){ trayNote='3 players max — remove one first'; }
+  else{ const p=DS.players.find(r=>rowKey(r)===key); if(p){ cmpSel.push(p); trayNote=''; } }
+  if(view.cmp && cmpSel.length<2) view.cmp=false;   // compare needs 2+
+  render();
+}
+function renderTray(){
+  const t=el('cmptray');
+  if(!cmpSel.length){ t.hidden=true; return; }
+  t.hidden=false;
+  let h=`<span class="tlbl">⚖️ COMPARE</span>`;
+  cmpSel.forEach(p=>{ h+=`<span class="chip"><b>${esc(p.name)}</b>`
+    +`<span class="yr2">’${String(yearNum(p.season)).slice(-2)} ${esc(nick(p.team))}</span>`
+    +`<button title="Remove" data-ck="${rowKey(p)}">✕</button></span>`; });
+  if(trayNote) h+=`<span class="note">${trayNote}</span>`;
+  if(!view.cmp) h+=`<button class="go" id="cmpgo" ${cmpSel.length>=2?'':'disabled'}>Compare${cmpSel.length>=2?' '+cmpSel.length:''}</button>`;
+  h+=`<button class="clr" id="cmpclr">clear</button>`;
+  t.innerHTML=h;
+  t.querySelectorAll('.chip button').forEach(b=> b.onclick=()=>toggleCmp(b.dataset.ck));
+  const go=document.getElementById('cmpgo');
+  if(go) go.onclick=()=>{ if(cmpSel.length>=2){ view.cmp=true; render(); } };
+  el('cmpclr').onclick=()=>{ cmpSel=[]; trayNote=''; view.cmp=false; render(); };
+}
+const CMP_ROWS=[
+  {sect:'Profile'},
+  {t:'Team', f:(p)=>linkOr(teamUrl(p),esc(p.team),recAttr(p))+champBadge(p)},
+  {t:'Team record', f:(p)=>{ const r=teamRec(p); return r?`${r[0]}-${r[1]}`:'—'; }},
+  {t:'Cap hit', k:'sal1', money:true},
+  {t:'Yrs left', k:'yrs'},
+  {sect:'Per game'},
+  {t:'Games', k:'g'},
+  {t:'Minutes', k:'mpg', d:1},
+  {t:'Points', k:'ppg', d:1, best:1},
+  {t:'Rebounds', k:'rpg', d:1, best:1},
+  {t:'Assists', k:'apg', d:1, best:1},
+  {t:'Steals', k:'spg', d:1, best:1},
+  {t:'Blocks', k:'bpg', d:1, best:1},
+  {t:'Turnovers', k:'tpg', d:1, best:-1},
+  {t:'FG%', k:'fgp', pct:true, best:1},
+  {t:'FT%', k:'ftp', pct:true, best:1},
+  {t:'3P%', k:'tpp', pct:true, best:1},
+  {sect:'Advanced'},
+  {t:'Stocks (S+B)', k:'stk', d:1, best:1},
+  {t:'Assists / TO', k:'ato', d:2, best:1},
+  {t:'Points / 36', k:'p36', d:1, best:1},
+  {t:'Rebounds / 36', k:'r36', d:1, best:1},
+  {t:'Assists / 36', k:'a36', d:1, best:1},
+].concat(HAS_SH?[
+  {t:'True shooting %', k:'ts', pct:true, best:1},
+  {t:'eFG%', k:'efg', pct:true, best:1},
+]:[]).concat([
+  {sect:'Ability grades'},
+]).concat(ABIL_KEYS.map(k=>({t:ABIL_FULL[k], grade:k, best:1}))).concat([
+  {sect:'Honors'},
+  {t:'Awards', f:(p)=>(p.awards&&p.awards.length)
+    ? p.awards.map(a=>`<span class="awd">${esc(a)}</span>`).join('')
+    : '<span style="color:#c2c8d2">—</span>'},
+]);
+function renderCompare(){
+  const ps=cmpSel, cv=el('compareview');
+  let h=`<div class="pv-head"><h2>⚖️ Player comparison</h2>
+    <span class="pv-sub">${ps.length} player-seasons · best value per row highlighted · ✕ a chip below to swap someone out</span>
+    <span class="modes"><button class="act ghost" id="cvback">← All players</button></span></div>`;
+  h+=`<div class="tablewrap"><table class="cv-grid"><thead><tr><th class="statlbl">Stat</th>`;
+  ps.forEach(p=>{ h+=`<th>${linkOr(playerUrl(p),esc(p.name))}${trophy(p)}`
+    +`<span class="cv-sub">${yearNum(p.season)}${PLAYED[p.season]?'':' *'} · ${esc(nick(p.team))}`
+    +` · ${esc(p.pos||'')}${p.age!==null&&p.age!==undefined?' · age '+p.age:''}</span></th>`; });
+  h+=`</tr></thead><tbody>`;
+  CMP_ROWS.forEach(r=>{
+    if(r.sect){ h+=`<tr class="sect"><td colspan="${ps.length+1}">${r.sect}</td></tr>`; return; }
+    const vals=ps.map(p=> r.f?null : (r.grade ? (p.abil?p.abil[r.grade]:null) : p[r.k]));
+    let best=[];
+    if(r.best){
+      const nums=vals.map(v=> r.grade?gradeVal(v):((v===null||v===undefined)?null:v));
+      const have=nums.filter(v=>v!==null);
+      if(have.length>=2 && Math.max(...have)!==Math.min(...have)){
+        const target=r.best>0?Math.max(...have):Math.min(...have);
+        best=nums.map((v,i)=>v===target?i:-1).filter(i=>i>=0);
+      }
+    }
+    h+=`<tr><td class="statlbl">${r.t}</td>`;
+    ps.forEach((p,i)=>{
+      let txt;
+      if(r.f)          txt=r.f(p);
+      else if(r.grade) txt=vals[i]||'—';
+      else if(r.money) txt=fmtMoney(vals[i]);
+      else if(r.pct)   txt=fmtPct(vals[i]);
+      else             txt=fmtNum(vals[i],r.d);
+      h+=`<td class="${best.includes(i)?'best':''}">${txt}</td>`;
+    });
+    h+=`</tr>`;
+  });
+  h+=`</tbody></table></div>`;
+  if(ps.some(p=>!PLAYED[p.season]))
+    h+=`<div class="pv-sub" style="margin-top:8px">* season not yet played — the line shown is last season’s carryover.</div>`;
+  cv.innerHTML=h;
+  el('cvback').onclick=()=>{ view.cmp=false; render(); };
+}
+
 // ============================ ROUTING ============================
 function render(){
-  const inPlayer=!!view.player;
-  el('tableview').hidden=inPlayer;
+  const inCmp=!!view.cmp;
+  const inPlayer=!inCmp && !!view.player;
+  el('tableview').hidden=inPlayer||inCmp;
   el('playerview').hidden=!inPlayer;
-  el('count').style.visibility=inPlayer?'hidden':'visible';
-  if(inPlayer) renderPlayer(); else renderTable();
+  el('compareview').hidden=!inCmp;
+  el('count').style.visibility=(inPlayer||inCmp)?'hidden':'visible';
+  if(inCmp) renderCompare(); else if(inPlayer) renderPlayer(); else renderTable();
+  renderTray();
 }
 function buildFacets(){
   const pool=DS.players.filter(p=>p.season===seasonSel.value);
@@ -822,7 +971,7 @@ if(DS.players.some(p=>p.fa)){
     render();
   };
 }
-el('home').onclick=()=>{ closePlayer(); };
+el('home').onclick=()=>{ view.cmp=false; closePlayer(); };
 
 // --- Basic / Advanced view toggle ---
 const LEGEND_BASIC = el('legendNote').textContent;
