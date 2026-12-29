@@ -14,11 +14,12 @@ gap as the All-Star boxes). Careers spanning those years stay hybrid.
 Layout: /history/{code}/leagueschedule.htm links ./boxes/day{D}.htm for every
 REGULAR-SEASON day (playoff days live in the same boxes/ dir but are not on the
 league schedule — that's the boundary). Each day page links {D}-{G}.html per
-game; each box has two team tables: rows of [player link, POS, MIN, FG, FGA,
-3P, 3PA, FT, FTA, REB, A, PF, ST, TO, BL, PTS].
+game; each box has two team tables whose columns are read from the header row
+(REB split into REB/OR/DR starting with the 2043 playoffs).
 
 Output: data/box_agg.json
-  {"seasons": {code: {"players": {pid: [g,min,reb,ast,stl,blk,to,pf]},
+  {"seasons": {code: {"players": {pid: [g,min,reb,ast,stl,blk,to,pf]
+                                  (+[oreb,dreb] for OR/DR-era boxes)},
                "days_done": D, "games": N, "complete": bool}}}
 Historical seasons are final once complete (never refetched). The live season
 resumes from its day cursor; a day is merged only after every one of its boxes
@@ -72,35 +73,60 @@ def sched_days(code):
 # boxes), so records key on (name, team-nickname); the join back to player ids
 # happens against the roster dataset by (season, name) — only 5 (season, name)
 # pairs in 42 seasons are ambiguous, and those fall back to derived totals.
-# A stat line after filtering spacer cells:
+#
+# Column layouts vary by era, so each table's header row is read rather than
+# assumed. Through the 2043 regular season a line is
 #   Name POS MIN FG FGA 3P 3PA FT FTA REB A PF ST TO BL PTS
-IX = {"min": 1, "reb": 8, "ast": 9, "pf": 10, "stl": 11, "tov": 12, "blk": 13}
+# and from the 2043 playoffs on (first seen day 161), OR and DR follow REB.
+# Reading the header makes both parse exactly, and makes any future reshuffle
+# fail loudly (skipped tables, counted below) instead of silently summing the
+# wrong columns.
+REQ = ("MIN", "REB", "A", "PF", "ST", "TO", "BL")    # stats this cache keeps
 
 
 def parse_box(html, agg):
-    """Add one game's lines into agg[name][team] = [g,min,reb,ast,stl,blk,to,pf]."""
+    """Add one game's lines into agg[name][team] = [g,min,reb,ast,stl,blk,to,pf]
+    (+ [oreb,dreb] appended when the box carries OR/DR columns — consumers
+    index 0-7, so the extension is append-only and backward-compatible)."""
     cells = [re.sub("<[^>]+>", "", c).replace("&nbsp;", " ").strip()
              for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", html, re.I | re.S)]
     cells = [c for c in cells if c]
     n, i, team = 0, 0, ""
+    ix, ncols, has_ord = None, 0, False
     while i < len(cells):
-        # team stat-table header: Nickname, POS, MIN, ...
+        # team stat-table header: Nickname, POS, MIN, ... PTS — map the columns
         if i + 2 < len(cells) and cells[i + 1] == "POS" and cells[i + 2] == "MIN":
             team = cells[i]
-            i += 3
+            cols, j = [], i + 1
+            while j < len(cells) and cells[j] != "PTS" and len(cols) < 25:
+                cols.append(cells[j]); j += 1
+            if j < len(cells) and cells[j] == "PTS":
+                cols.append("PTS"); j += 1
+            if all(k in cols for k in REQ):
+                ix = {c: k for k, c in enumerate(cols)}   # POS=0, MIN=1, ...
+                ncols = len(cols)
+                has_ord = "OR" in ix and "DR" in ix
+            else:                                          # unrecognized layout
+                ix = None
+                print(f"    !! unrecognized box header {cols[:20]} — table skipped")
+            i = j
             continue
-        # player record: Name + POS + 14 ints (Totals/DNP rows fail the guards)
-        if (i + 15 < len(cells) and re.fullmatch(r"[A-Z]{1,2}", cells[i + 1])
-                and all(re.fullmatch(r"-?\d+", v) for v in cells[i + 2:i + 16])):
-            vals = cells[i + 1:i + 16]
-            if int(vals[IX["min"]]) > 0:              # played
-                a = agg.setdefault(cells[i], {}).setdefault(team, [0] * 8)
-                a[0] += 1; a[1] += int(vals[IX["min"]])
-                a[2] += int(vals[IX["reb"]]); a[3] += int(vals[IX["ast"]])
-                a[4] += int(vals[IX["stl"]]); a[5] += int(vals[IX["blk"]])
-                a[6] += int(vals[IX["tov"]]); a[7] += int(vals[IX["pf"]])
+        # player record: Name + POS + (ncols-1) ints (Totals/DNP fail the guards)
+        if (ix and i + ncols < len(cells) and re.fullmatch(r"[A-Z]{1,2}", cells[i + 1])
+                and all(re.fullmatch(r"-?\d+", v) for v in cells[i + 2:i + 1 + ncols])):
+            vals = cells[i + 1:i + 1 + ncols]
+            if int(vals[ix["MIN"]]) > 0:              # played
+                a = agg.setdefault(cells[i], {}).setdefault(team, [0] * (10 if has_ord else 8))
+                if has_ord and len(a) == 8:           # old-format entry, new box
+                    a.extend([0, 0])
+                a[0] += 1; a[1] += int(vals[ix["MIN"]])
+                a[2] += int(vals[ix["REB"]]); a[3] += int(vals[ix["A"]])
+                a[4] += int(vals[ix["ST"]]); a[5] += int(vals[ix["BL"]])
+                a[6] += int(vals[ix["TO"]]); a[7] += int(vals[ix["PF"]])
+                if has_ord:
+                    a[8] += int(vals[ix["OR"]]); a[9] += int(vals[ix["DR"]])
             n += 1
-            i += 16
+            i += 1 + ncols
             continue
         i += 1
     return n
