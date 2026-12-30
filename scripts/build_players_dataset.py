@@ -273,6 +273,35 @@ def main():
                     "fgp": num(rec["fgp"]), "ftp": num(rec["ftp"]),
                     "tpp": num(rec["tpp"]),
                 })
+    # Per-team splits for traded players, joined from the box cache. The
+    # roster dataset carries ONE row per player-season (whichever team held
+    # them when the page froze) and the league's own career pages do the same
+    # — box_agg is the only source that knows how the games divided. Attached
+    # as p["tms"] = [[team, g, min, reb, ast, stl, blk, to, pf (+or,dr,pts
+    # in the OR/DR era)], ...] in chronological order (dict insertion = first
+    # box appearance), only when the season really split across 2+ teams.
+    # (season, name) pairs shared by two players are skipped — the split
+    # can't be attributed safely.
+    bp = f"{ROOT}/data/box_agg.json"
+    if LEAGUE == "sln" and os.path.exists(bp):
+        from collections import Counter
+        box = json.load(open(bp))["seasons"]
+        dup = Counter((p["season"], p["name"]) for p in players)
+        _n = 0
+        for p in players:
+            if dup[(p["season"], p["name"])] > 1:
+                continue
+            sb = box.get(p["season"], {})
+            # a half-backfilled archive season would show partial splits that
+            # contradict the row's own G — wait until its box season is whole
+            # (the live season is incomplete by nature; its splits track live)
+            if not (sb.get("complete") or p["season"] == "current"):
+                continue
+            t = sb.get("players", {}).get(p["name"])
+            if t and len(t) > 1:
+                p["tms"] = [[tm] + list(v) for tm, v in t.items()]
+                _n += 1
+        print(f"team splits: {_n} multi-team player-seasons joined from the box cache")
     # mark seasons that actually have played games (g>0 for anyone)
     played_keys = {p["season"] for p in players if p["g"]}
     for s in seasons:

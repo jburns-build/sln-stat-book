@@ -226,6 +226,7 @@ __SWITCH_CSS__
   .cv-grid th .cv-sub{display:block;font-weight:400;color:#9aa4b2;font-size:11px;margin-top:2px}
   .cv-grid tr.sect td{background:var(--chip);color:var(--pos);font-size:11px;font-weight:800;
     letter-spacing:.6px;text-transform:uppercase;text-align:left;padding:5px 10px}
+  tr.tmsplit td{background:#f6f8fb;color:#55606e;font-size:12.5px;padding-top:4px;padding-bottom:4px}
   .cv-grid thead th a{color:var(--headink)}
   .cv-grid thead th{cursor:default}
   .cv-grid thead th:hover{background:var(--headbg)}
@@ -721,6 +722,30 @@ const PV_COLS=[
   {k:'fgp',t:'FG%',pct:true},{k:'ftp',t:'FT%',pct:true},{k:'tpp',t:'3P%',pct:true},
   {k:'awards',t:'Awards',txt:true},
 ];
+// Per-team sub-rows for a traded season: exact G/MIN + rate stats from the
+// box-score cache (t = [team, g, min, reb, ast, stl, blk, to, pf, (+or,dr,
+// pts in the OR/DR era)]). Per-team scoring and shooting exist only from the
+// 2044 box format on — earlier splits show an em dash there.
+function tmsRow(p,t){
+  const g=t[1]||0, per=(j)=> g&&t[j]!==undefined ? (t[j]/g).toFixed(1) : '—';
+  let h=`<tr class="tmsplit">`;
+  PV_COLS.forEach(c=>{
+    let v='—';
+    if(c.k==='yr') v='<span style="opacity:.55">└ with</span>';
+    else if(c.k==='team') v=esc(t[0]);
+    else if(c.k==='g') v=g;
+    else if(c.k==='mpg') v=per(2);
+    else if(c.k==='ppg') v=t.length>11?per(11):'—';
+    else if(c.k==='rpg') v=per(3);
+    else if(c.k==='apg') v=per(4);
+    else if(c.k==='spg') v=per(5);
+    else if(c.k==='bpg') v=per(6);
+    else if(c.k==='tpg') v=per(7);
+    else if(c.k==='awards') v='';
+    h+=`<td class="${c.txt?'txt':''}">${v}</td>`;   // age + FG/FT/3P% stay '—'
+  });
+  return h+`</tr>`;
+}
 function pvCell(p,c){
   if(c.k==='yr')   return yearNum(p.season)+(PLAYED[p.season]?'':' *');
   if(c.k==='team') return linkOr(teamUrl(p),esc(p.team),recAttr(p))+champBadge(p);
@@ -811,9 +836,12 @@ function renderPlayer(){
       h+=`<td class="${cls}">${txt}</td>`;
     }); h+=`</tr>`;
   } else { // each year
-    sel.forEach(p=>{ h+=`<tr>`; PV_COLS.forEach(c=> h+=`<td class="${c.txt?'txt':''}">${pvCell(p,c)}</td>`); h+=`</tr>`; });
+    sel.forEach(p=>{ h+=`<tr>`; PV_COLS.forEach(c=> h+=`<td class="${c.txt?'txt':''}">${pvCell(p,c)}</td>`); h+=`</tr>`;
+      if(p.tms) p.tms.forEach(t=> h+=tmsRow(p,t)); });
   }
   h+=`</tbody></table></div>`;
+  if(sel.some(p=>p.tms))
+    h+=`<div class="pv-sub" style="margin-top:6px">└ seasons split across teams show exact per-team games from the box scores; per-team scoring and shooting are published only from 2044 on.</div>`;
   h+=abilSection(sel);
   h+=xlSection(name);
   pv.innerHTML=h;

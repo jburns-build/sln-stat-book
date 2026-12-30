@@ -81,13 +81,14 @@ def sched_days(code):
 # Reading the header makes both parse exactly, and makes any future reshuffle
 # fail loudly (skipped tables, counted below) instead of silently summing the
 # wrong columns.
-REQ = ("MIN", "REB", "A", "PF", "ST", "TO", "BL")    # stats this cache keeps
+REQ = ("MIN", "REB", "A", "PF", "ST", "TO", "BL", "PTS")   # stats this cache keeps
 
 
 def parse_box(html, agg):
     """Add one game's lines into agg[name][team] = [g,min,reb,ast,stl,blk,to,pf]
-    (+ [oreb,dreb] appended when the box carries OR/DR columns — consumers
-    index 0-7, so the extension is append-only and backward-compatible)."""
+    (+ [oreb,dreb,pts] appended when the box carries OR/DR columns — consumers
+    index 0-7, so the extension is append-only and backward-compatible; pts
+    rides along so per-team scoring splits exist for the OR/DR era)."""
     cells = [re.sub("<[^>]+>", "", c).replace("&nbsp;", " ").strip()
              for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", html, re.I | re.S)]
     cells = [c for c in cells if c]
@@ -116,20 +117,33 @@ def parse_box(html, agg):
                 and all(re.fullmatch(r"-?\d+", v) for v in cells[i + 2:i + 1 + ncols])):
             vals = cells[i + 1:i + 1 + ncols]
             if int(vals[ix["MIN"]]) > 0:              # played
-                a = agg.setdefault(cells[i], {}).setdefault(team, [0] * (10 if has_ord else 8))
+                a = agg.setdefault(cells[i], {}).setdefault(team, [0] * (11 if has_ord else 8))
                 if has_ord and len(a) == 8:           # old-format entry, new box
-                    a.extend([0, 0])
+                    a.extend([0, 0, 0])
                 a[0] += 1; a[1] += int(vals[ix["MIN"]])
                 a[2] += int(vals[ix["REB"]]); a[3] += int(vals[ix["A"]])
                 a[4] += int(vals[ix["ST"]]); a[5] += int(vals[ix["BL"]])
                 a[6] += int(vals[ix["TO"]]); a[7] += int(vals[ix["PF"]])
                 if has_ord:
                     a[8] += int(vals[ix["OR"]]); a[9] += int(vals[ix["DR"]])
+                    a[10] += int(vals[ix["PTS"]])
             n += 1
             i += 1 + ncols
             continue
         i += 1
     return n
+
+
+def merge_day(s, day_agg):
+    """Merge one clean day into the season — lists are variable-length now
+    (8 pre-OR/DR, 11 after), so the width comes from the incoming line."""
+    for name, teams in day_agg.items():
+        for tm, a in teams.items():
+            t = s["players"].setdefault(name, {}).setdefault(tm, [0] * len(a))
+            if len(t) < len(a):
+                t.extend([0] * (len(a) - len(t)))
+            for j in range(len(a)):
+                t[j] += a[j]
 
 
 def offseason_carryover():
@@ -147,6 +161,20 @@ def offseason_carryover():
 
 def main():
     data = json.load(open(OUT)) if os.path.exists(OUT) else {"seasons": {}}
+    # Rollover guard: "current" is stamped with the season year it holds. When
+    # the league archives that season, current_year() moves past the stamp and
+    # the blob must be RESET — otherwise its day cursor (120) blocks the new
+    # season from ever aggregating, and the stale totals keep being served as
+    # live (the leftover-ingestion hazard, third variant). The finished season
+    # itself is rebuilt under its own code from /history/, so nothing is lost.
+    from season import current_year
+    cur = data["seasons"].get("current")
+    if cur and cur.get("year") != current_year():
+        print(f"rollover: resetting 'current' (held {cur.get('year', 'unstamped')}, "
+              f"league is now on {current_year()})")
+        data["seasons"]["current"] = {"players": {}, "days_done": 0, "games": 0,
+                                      "complete": False, "year": current_year()}
+        json.dump(data, open(OUT, "w"), separators=(",", ":"))
     skip_current = offseason_carryover()
     if skip_current:
         print("offseason carryover — skipping the live season this run")
@@ -156,6 +184,8 @@ def main():
             continue
         s = data["seasons"].setdefault(code, {"players": {}, "days_done": 0,
                                               "games": 0, "complete": False})
+        if code == "current":
+            s["year"] = current_year()         # stamp for the rollover guard
         if s["complete"] and code != "current":
             continue
         days = sched_days(code); time.sleep(SLEEP)
@@ -210,11 +240,7 @@ def main():
             if lost:
                 print(f"  !! s{code} day {d}: lost {lost} (missing upstream) — salvaged {len(links)-len(lost)} games")
                 s.setdefault("lost", []).extend(lost)
-            for name, teams in day_agg.items():        # merge only after a clean day
-                for tm, a in teams.items():
-                    t = s["players"].setdefault(name, {}).setdefault(tm, [0] * 8)
-                    for j in range(8):
-                        t[j] += a[j]
+            merge_day(s, day_agg)                      # merge only after a clean day
             s["days_done"] = d
             s["games"] += len(links) - len(lost)
             if d % 20 == 0:
@@ -232,11 +258,7 @@ def main():
                     ok = False
                     break
             if ok:
-                for name, teams in day_agg.items():
-                    for tm, a in teams.items():
-                        t = s["players"].setdefault(name, {}).setdefault(tm, [0] * 8)
-                        for j in range(8):
-                            t[j] += a[j]
+                merge_day(s, day_agg)
                 s["games"] += len(links)
                 failed.remove(d)
                 print(f"  s{code} day {d}: recovered on retry")
